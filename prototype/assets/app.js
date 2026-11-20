@@ -275,12 +275,7 @@
       </div>`;
   }
 
-  function miniProfileHeader(p, opts) {
-    const locationBlock = opts && opts.showLocation ? `
-        <dl>
-          <dt>Location</dt>
-          <dd>${escape(p.location)}</dd>
-        </dl>` : '';
+  function miniProfileHeader(p) {
     return `
       <div class="dps-mini-profile-header">
         ${profilePhoto()}
@@ -291,7 +286,19 @@
             <br>
             ${escape(p.prisonNumber)}
           </dd>
-        </dl>${locationBlock}
+        </dl>
+        <dl>
+          <dt>Date of birth</dt>
+          <dd>${formatDate(p.dateOfBirth)}</dd>
+        </dl>
+        <dl>
+          <dt>Establishment</dt>
+          <dd>${escape(state.establishment.name)}</dd>
+        </dl>
+        <dl>
+          <dt>Cell number</dt>
+          <dd>${escape(p.location)}</dd>
+        </dl>
       </div>`;
   }
 
@@ -488,7 +495,7 @@
     if (requestedRandomPercent === null) errors.push({ field: 'randomSize', message: 'Select the size of the main list' });
     else if (data.randomSize === 'other' && (requestedRandomPercent < 5 || requestedRandomPercent > 15)) errors.push({ field: 'randomSize', message: 'Main list size must be between 5% and 15%' });
     if (requestedReservePercent === null) errors.push({ field: 'reserveSize', message: 'Select the size of the reserve list' });
-    else if (data.reserveSize === 'other' && (requestedReservePercent < 50 || requestedReservePercent > 100)) errors.push({ field: 'reserveSize', message: 'Reserve list size must be between 50% and 100%' });
+    else if (data.reserveSize === 'other' && (requestedReservePercent < 50 || requestedReservePercent > 100)) errors.push({ field: 'reserveSize', message: 'Reserve list percentage must be between 50% and 100%' });
     if (errors.length) {
       window.__mdtLastErrors = { form: 'generate-lists', errors, values: data };
       render();
@@ -901,7 +908,7 @@
     { name: 'Check my diary', href: '#', description: 'View your prison staff detail (staff rota) from home.' },
     { name: 'CSIP', href: '#', description: 'View and manage the Challenge, Support and Intervention Plan (CSIP) caseload.' },
     { name: 'Establishment roll check', href: '#', description: 'View the roll broken down by residential unit and see who is arriving and leaving.' },
-    { name: 'Mandatory drug testing', href: '#/mdt', description: 'Generate randomised drug testing lists and record whether samples have been collected.' }
+    { name: 'Randomised mandatory drug testing', href: '#/mdt', description: 'Generate testing lists and record samples.' }
   ];
 
   function renderDpsHome() {
@@ -1349,22 +1356,22 @@
                 <td class="govuk-table__cell">${escape(month.generatedBy || 'Not yet generated')}</td>
               </tr>
               <tr class="govuk-table__row">
-                <th scope="row" class="govuk-table__header">Population over last 12 months at generation</th>
+                <th scope="row" class="govuk-table__header">Prison population when list generated</th>
                 <td class="govuk-table__cell">${month.populationAtGeneration != null ? month.populationAtGeneration : '—'}</td>
               </tr>
               <tr class="govuk-table__row">
-                <th scope="row" class="govuk-table__header">Percentage requested</th>
+                <th scope="row" class="govuk-table__header">Percentage of population requested</th>
                 <td class="govuk-table__cell">${month.percentageRequested != null ? `${month.percentageRequested}%${randomCount != null ? ` (${randomCount} prisoners)` : ''}` : '—'}</td>
               </tr>
               <tr class="govuk-table__row">
-                <th scope="row" class="govuk-table__header">Reserve list size</th>
+                <th scope="row" class="govuk-table__header">Reserve list percentage</th>
                 <td class="govuk-table__cell">${reservePercent != null ? `${reservePercent}%${reserveCount != null ? ` (${reserveCount} prisoners)` : ''}` : '—'}</td>
               </tr>
             </tbody>
           </table>
 
           <p class="govuk-body"><strong>List generation</strong><br>
-          A main list and a reserve list are generated at the start of each month. After generation, the lists are no longer editable. The size of the main list is calculated as a percentage of the establishment's average population over the last 12 months.</p>
+          A main list and a reserve list are generated at the start of each month. After generation, the lists are no longer editable. The size of the main list is calculated as a percentage of the establishment's population at the time of generation.</p>
 
           <p class="govuk-body"><strong>Reserves</strong><br>
           A reserve may be used when a main list selection cannot be tested. You must test reserves in the order that they appear in in the reserve list.</p>
@@ -1443,11 +1450,27 @@
     const weekendValue = String(weekend.weekend);
     return `
       ${hideMetrics ? '' : `
-      <ul class="mdt-stat-strip mdt-stat-strip--tight" role="list">
-        ${statTile('Completed', `${completed}`, `of ${month.allocatedTests}`, null, 'mdt-stat-tile--plain')}
-        ${hideReleasingMetric ? '' : statTile('Releasing this month', releasing, null, releasing > 0 ? 'warning' : null, 'mdt-stat-tile--plain')}
-        ${statTile('Tested on weekend', weekendValue, 'Target: 2', (weekend.total > 0 && weekend.percent > 14) ? 'warning' : null, 'mdt-stat-tile--plain')}
-      </ul>`}
+      <ul class="mdt-today-card-strip" role="list">
+        ${todayCard('Completed', `${completed}`, `of ${month.allocatedTests}`)}
+        ${hideReleasingMetric ? '' : todayCard('Releasing this month', releasing)}
+        ${todayCard('Tested on weekend', weekendValue, 'Target: 2', (weekend.total > 0 && weekend.percent > 14) ? 'warning' : null)}
+      </ul>
+      <fieldset class="govuk-fieldset mdt-list-filter">
+        <legend class="govuk-visually-hidden">Show:</legend>
+        <div class="mdt-list-filter__controls">
+          <span class="govuk-fieldset__legend govuk-fieldset__legend--s mdt-list-filter__label" aria-hidden="true">Show:</span>
+          <div class="govuk-radios govuk-radios--small govuk-radios--inline" data-module="govuk-radios">
+            <div class="govuk-radios__item">
+              <input class="govuk-radios__input" id="mdt-main-filter-all" name="mdt-main-list-filter" type="radio" value="all" data-mdt-row-filter="random-tbody" checked>
+              <label class="govuk-label govuk-radios__label" for="mdt-main-filter-all">All prisoners</label>
+            </div>
+            <div class="govuk-radios__item">
+              <input class="govuk-radios__input" id="mdt-main-filter-to-test" name="mdt-main-list-filter" type="radio" value="to-be-tested" data-mdt-row-filter="random-tbody">
+              <label class="govuk-label govuk-radios__label" for="mdt-main-filter-to-test">Prisoners to be tested</label>
+            </div>
+          </div>
+        </div>
+      </fieldset>`}
       ${renderSelectionTable(items, month, 'random', { activatedReserves, simplified, hideExtras })}`;
   }
 
@@ -1463,9 +1486,9 @@
     }).length;
     return `
       ${hideMetrics ? '' : `
-      <ul class="mdt-stat-strip mdt-stat-strip--tight" role="list">
-        ${statTile('Reserves used', `${used}`, `of ${items.length}`, null, 'mdt-stat-tile--plain')}
-        ${hideReleasingMetric ? '' : statTile('Releasing this month', releasing, null, releasing > 0 ? 'warning' : null, 'mdt-stat-tile--plain')}
+      <ul class="mdt-today-card-strip" role="list">
+        ${todayCard('Reserves used', `${used}`, `of ${items.length}`)}
+        ${hideReleasingMetric ? '' : todayCard('Releasing this month', releasing)}
       </ul>`}
       <p class="govuk-body">Reserves are used when a main-list prisoner cannot be tested. They need to be tested in list order if they are moved to the main list.</p>
       ${renderSelectionTable(items, month, 'reserve', { hideExtras })}`;
@@ -1543,6 +1566,7 @@
       const searchKey = `${p.displayName} ${p.prisonNumber} ${p.location}`.toLowerCase();
       const canRecord = sel.status === 'not-started' || sel.status === 'attempt-required' || sel.status === 'sample-collected';
       const alreadyTested = sel.status === 'completed' || (sel.status === 'exception' && (sel.exceptionReason || '').toLowerCase() === 'refused');
+      const toBeTested = sel.status === 'not-started' || sel.status === 'attempt-required';
       const activatedReserveIndex = activatedReserveIndexById.get(sel.id);
       const blockedByEarlierActivatedReserve =
         listType === 'random' &&
@@ -1588,7 +1612,7 @@
       }
 
       return `
-        <tr class="govuk-table__row" data-search="${escape(searchKey)}">
+        <tr class="govuk-table__row" data-search="${escape(searchKey)}" data-mdt-to-be-tested="${toBeTested}">
           ${listType === 'reserve' ? `<td class="govuk-table__cell" data-sort-value="${sel.listPosition}">${sel.listPosition}</td>` : ''}
           <td class="govuk-table__cell" data-sort-value="${escape(p.displayName)}">
             <a class="govuk-link" href="#/mdt/${escape(month.id)}/selection/${escape(sel.id)}?from=${escape(sourceList)}">${escape(p.displayName)}</a><br><span class="govuk-hint govuk-!-font-size-16">${escape(p.prisonNumber)}</span>
@@ -1635,6 +1659,16 @@
         </thead>
         <tbody class="govuk-table__body" data-mdt-tbody="${listType === 'random' ? 'random-tbody' : 'reserve-tbody'}">${primaryRows}${reserveRows}</tbody>
       </table>`;
+  }
+
+  function todayCard(label, value, suffix, modifier, detail) {
+    const qaLabel = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return `
+      <li class="today-card${modifier ? ' today-card--' + modifier : ''}" data-qa="mdt-${qaLabel}-card">
+        <h3 class="govuk-heading-s">${escape(label)}</h3>
+        <div class="today-card__count"><span class="today-card__count-group">${escape(value)}${suffix ? ` <span class="today-card__suffix">${escape(suffix)}</span>` : ''}</span></div>
+        ${detail ? `<p class="today-card__detail">${escape(detail)}</p>` : ''}
+      </li>`;
   }
 
   function statTile(label, value, sub, modifier, extraClass) {
@@ -1803,11 +1837,6 @@
     const sel = D.selectionFor(state, params.selectionId);
     if (!month || !sel) return notFound(params.selectionId);
     const p = D.prisonerFor(state, sel.prisonerId);
-    const sourceList = (params.from === 'random-list' || params.from === 'reserve-list')
-      ? params.from
-      : (sel.listType === 'reserve' ? 'reserve-list' : 'random-list');
-    const backToListHref = `#/mdt/${month.id}/${sourceList}`;
-    const backToListLabel = `Back to ${sourceList === 'reserve-list' ? 'reserve list' : 'main list'}`;
     const samples = D.samplesFor(state, sel.id);
     const fu = D.followUpFor(state, sel.id);
     const history = testHistoryFor(state, p.id);
@@ -1820,16 +1849,12 @@
         { text: p.displayName }
       ],
       html: `
-        ${miniProfileHeader(p, { showLocation: true })}
+        ${miniProfileHeader(p)}
 
         <h2 class="govuk-heading-l">Prisoner details</h2>
         <table class="govuk-table">
           <caption class="govuk-visually-hidden">Prisoner details for ${escape(p.displayName)}</caption>
           <tbody class="govuk-table__body">
-            <tr class="govuk-table__row">
-              <th scope="row" class="govuk-table__header">Ethnicity code</th>
-              <td class="govuk-table__cell">${escape(p.ethnicityCode || '')}</td>
-            </tr>
             <tr class="govuk-table__row">
               <th scope="row" class="govuk-table__header">Religion</th>
               <td class="govuk-table__cell">${escape(p.religion || '')}</td>
@@ -1845,22 +1870,6 @@
             <tr class="govuk-table__row">
               <th scope="row" class="govuk-table__header">In this prison since</th>
               <td class="govuk-table__cell">${p.arrivalDate ? formatDate(p.arrivalDate) : ''}</td>
-            </tr>
-            <tr class="govuk-table__row">
-              <th scope="row" class="govuk-table__header">Release date (CRD)</th>
-              <td class="govuk-table__cell">${formatDate(p.releaseDate)}</td>
-            </tr>
-            <tr class="govuk-table__row">
-              <th scope="row" class="govuk-table__header">Planned activity this morning</th>
-              <td class="govuk-table__cell">${p.activityMorning ? escape(p.activityMorning) : 'No planned activity'}</td>
-            </tr>
-            <tr class="govuk-table__row">
-              <th scope="row" class="govuk-table__header">Planned activity this afternoon</th>
-              <td class="govuk-table__cell">${p.activityAfternoon ? escape(p.activityAfternoon) : 'No planned activity'}</td>
-            </tr>
-            <tr class="govuk-table__row">
-              <th scope="row" class="govuk-table__header">Planned activity this evening</th>
-              <td class="govuk-table__cell">${p.activityEvening ? escape(p.activityEvening) : 'No planned activity'}</td>
             </tr>
           </tbody>
         </table>
@@ -1899,8 +1908,6 @@
                 </tr>`).join('')}
             </tbody>
           </table>`}
-
-        <p class="govuk-body"><a class="govuk-button govuk-button--secondary" data-module="govuk-button" href="${escape(backToListHref)}">${escape(backToListLabel)}</a></p>
       `
     };
   });
@@ -2543,23 +2550,30 @@
       });
     });
 
-    // Search: filter tbody rows by `data-search` attribute
-    root.querySelectorAll('input[data-mdt-search]').forEach(input => {
-      const tbodyKey = input.getAttribute('data-mdt-search');
-      const tbody = root.querySelector(`tbody[data-mdt-tbody="${tbodyKey}"]`);
-      if (!tbody) return;
+    // Keep search and list filters in sync so neither overrides the other.
+    root.querySelectorAll('tbody[data-mdt-tbody]').forEach(tbody => {
+      const tbodyKey = tbody.getAttribute('data-mdt-tbody');
+      const searchInput = root.querySelector(`input[data-mdt-search="${tbodyKey}"]`);
+      const filters = Array.from(root.querySelectorAll(`input[data-mdt-row-filter="${tbodyKey}"]`));
+      if (!searchInput && !filters.length) return;
       const countEl = root.querySelector(`[data-mdt-count-for="${tbodyKey}"]`);
-      input.addEventListener('input', () => {
-        const q = input.value.trim().toLowerCase();
+      const applyFilters = () => {
+        const q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        const selectedFilter = filters.find(input => input.checked)?.value;
         let visible = 0;
         tbody.querySelectorAll('tr').forEach(tr => {
           const key = tr.getAttribute('data-search') || '';
-          const show = !q || key.includes(q);
+          const matchesSearch = !q || key.includes(q);
+          const matchesFilter = selectedFilter !== 'to-be-tested' || tr.dataset.mdtToBeTested === 'true';
+          const show = matchesSearch && matchesFilter;
           tr.style.display = show ? '' : 'none';
           if (show) visible++;
         });
         if (countEl) countEl.textContent = `${visible} prisoner${visible === 1 ? '' : 's'}`;
-      });
+      };
+      if (searchInput) searchInput.addEventListener('input', applyFilters);
+      filters.forEach(input => input.addEventListener('change', applyFilters));
+      applyFilters();
     });
 
     // Column sort
