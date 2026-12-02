@@ -13,8 +13,8 @@
   "dependencies": {
     "@govuk-prototype-kit/common-templates": "3.0.1",
     "express": "^4.19.2",
-    "govuk-frontend": "6.5.1",
-    "govuk-prototype-kit": "13.20.5"
+    "govuk-frontend": "6.6.0",
+    "govuk-prototype-kit": "14.0.4"
   },
   "engines": {
     "node": "24.x"

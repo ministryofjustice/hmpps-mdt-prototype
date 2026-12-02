@@ -97,6 +97,8 @@
 .mdt-stat-strip,
 .mdt-stat-tile,
 .mdt-stat-tile *,
+.today-card,
+.today-card *,
 .mdt-stat-card,
 .mdt-stat-card *,
 .mdt-priority,
@@ -164,6 +166,52 @@
   color: #505a5f;
   font-weight: 400;
   margin-left: 4px;
+}
+
+.mdt-today-card-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 15px;
+  margin: 0 0 25px;
+  padding: 0;
+  list-style: none;
+}
+.today-card {
+  min-width: 0;
+  margin: 0;
+  padding: 18px 20px;
+  border: 1px solid #505a5f;
+  background: #ffffff;
+  box-shadow: 0 4px 0 #d8d8d8;
+}
+.today-card .govuk-heading-s {
+  margin: 0 0 12px;
+}
+.today-card__count {
+  color: #0b0c0c;
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1.05;
+}
+.today-card__count-group {
+  white-space: nowrap;
+}
+.today-card__suffix {
+  margin-left: 8px;
+  color: #505a5f;
+  font-size: 18px;
+  font-weight: 400;
+  vertical-align: baseline;
+}
+.today-card__detail {
+  margin: 6px 0 0;
+  color: #505a5f;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.today-card--warning {
+  border-top: 4px solid #f47738;
+  padding-top: 16px;
 }
 
 /* ---- Sidebar card (right column on the workspace) --------------------- */
@@ -714,6 +762,36 @@
   gap: 20px;
   flex-wrap: wrap;
   margin-bottom: 10px;
+}
+
+.mdt-list-filter {
+  margin: 0 0 25px;
+}
+.mdt-list-filter__controls {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.mdt-list-filter__label {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.mdt-list-filter .govuk-radios {
+  display: flex;
+  margin-bottom: 0;
+}
+.mdt-list-filter .govuk-radios__label {
+  white-space: nowrap;
+}
+@media (max-width: 40.0525em) {
+  .mdt-list-filter__controls {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .mdt-list-filter .govuk-radios--inline {
+    flex-direction: column;
+  }
 }
 
 .mdt-sort-btn {
