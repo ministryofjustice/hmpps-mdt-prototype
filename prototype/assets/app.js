@@ -966,6 +966,62 @@
   // screen when a refusal needs a chargeable offence recorded) --------------
   route('/adjudications', () => renderAdjudicationsHome());
 
+  route('/accessibility', () => ({
+    title: 'Accessibility statement for randomised mandatory drug testing',
+    breadcrumbs: [{ href: '#/', text: 'Digital Prison Services' }, { text: 'Accessibility' }],
+    html: `
+      <h1 class="govuk-heading-xl">Accessibility statement for randomised mandatory drug testing</h1>
+
+      <p class="govuk-body">This accessibility statement applies to the Mandatory Drug Testing (MDT) service.</p>
+      <p class="govuk-body">MDT is the mandatory drug testing platform used to provide a randomised list of prisoners who should be tested. MDT staff record whether they have or have not been tested each month.</p>
+
+      <p class="govuk-body">The service is available in DPS at:</p>
+      <ul class="govuk-list govuk-list--bullet">
+        <li><a class="govuk-link" href="https://mandatory-drug-testing-dev.hmpps.service.justice.gov.uk/">https://mandatory-drug-testing.hmpps.service.justice.gov.uk/</a></li>
+      </ul>
+
+      <p class="govuk-body">This website is run by HM Prison and Probation Service. We want as many people as possible to be able to use this website. For example, that means you should be able to:</p>
+      <ul class="govuk-list govuk-list--bullet">
+        <li>change colours, contrast levels and fonts using browser or device settings</li>
+        <li>zoom in up to 400% without the text spilling off the screen</li>
+        <li>navigate most of the website using a keyboard or speech recognition software</li>
+        <li>listen to most of the website using a screen reader (including the most recent versions of JAWS, NVDA and VoiceOver)</li>
+      </ul>
+      <p class="govuk-body">We’ve also made the website text as simple as possible to understand. AbilityNet has <a class="govuk-link" href="https://mcmw.abilitynet.org.uk/">advice on making your device easier to use</a> if you have a disability.</p>
+
+      <h2 class="govuk-heading-m">How accessible this website is</h2>
+      <p class="govuk-body">The Mandatory Drug Testing service is compliant with the Web Content Accessibility Guidelines (WCAG) version 2.2 AA standard.</p>
+      <p class="govuk-body">An accessibility review completed on 4 November 2026 found:</p>
+      <ul class="govuk-list govuk-list--bullet">
+        <li>97% compliance against WCAG 2.2 Level A</li>
+        <li>96% compliance against WCAG 2.2 Level AA</li>
+      </ul>
+      <p class="govuk-body">All recommendations identified during the accessibility review have since been resolved.</p>
+
+      <h2 class="govuk-heading-m">Compliance status</h2>
+      <p class="govuk-body">This website is compliant with the Web Content Accessibility Guidelines version 2.2 AA standard.</p>
+      <p class="govuk-body">The service was independently audited by User Vision on 4 November 2026.</p>
+      <p class="govuk-body">Accessibility report:</p>
+      <ul class="govuk-list govuk-list--bullet">
+        <li><a class="govuk-link" href="https://uv3457-moj-mandatory-drug-testing-accessibility-audit.uservisionaccessibility.co.uk/index.html">UV3457 [DAT1037LAA] MoJ - Mandatory Drug Testing</a></li>
+      </ul>
+      <p class="govuk-body">All recommendations from the report were completed in November 2026.</p>
+
+      <h2 class="govuk-heading-m">Preparation of this accessibility statement</h2>
+      <p class="govuk-body">This statement was prepared on 25 November 2026.</p>
+      <p class="govuk-body">It was last reviewed on 25 November 2026.</p>
+      <p class="govuk-body">The website was last tested on 4 November 2026 by User Vision.</p>
+
+      <h2 class="govuk-heading-m">Feedback and contact information</h2>
+      <p class="govuk-body">If you find any accessibility problems not listed on this page, or think we are not meeting accessibility requirements, contact: <a class="govuk-link" href="mailto:mdt-productteam@justice.gov.uk">mdt-productteam@justice.gov.uk</a></p>
+      <p class="govuk-body">We will consider your request and get back to you as soon as possible.</p>
+
+      <h2 class="govuk-heading-m">Enforcement procedure</h2>
+      <p class="govuk-body">The Equality and Human Rights Commission (EHRC) is responsible for enforcing the Public Sector Bodies (Websites and Mobile Applications) (No. 2) Accessibility Regulations 2018 (the ‘accessibility regulations’).</p>
+      <p class="govuk-body">If you’re not happy with how we respond to your complaint, <a class="govuk-link" href="https://www.equalityadvisoryservice.com/">contact the Equality Advisory and Support Service (EASS)</a>.</p>
+    `
+  }));
+
   function renderAdjudicationsHome() {
     const cards = [
       { name: 'Start a new report', description: 'Start creating a new report.' },
@@ -2062,8 +2118,16 @@
             <textarea class="govuk-textarea govuk-!-width-two-thirds" id="field-comments" name="comments" rows="5" maxlength="500" aria-describedby="field-comments-hint">${escape(comments)}</textarea>
           </div>
 
+          <div class="govuk-warning-text">
+            <span class="govuk-warning-text__icon" aria-hidden="true">!</span>
+            <strong class="govuk-warning-text__text">
+              <span class="govuk-visually-hidden">Warning</span>
+              After you confirm this test record, you cannot change or delete it.
+            </strong>
+          </div>
+
           <div class="govuk-button-group">
-            <button class="govuk-button" data-module="govuk-button">Confirm</button>
+            <button class="govuk-button" data-module="govuk-button">Confirm and submit</button>
             <a class="govuk-link" href="#/mdt/${escape(month.id)}/random-list">Cancel</a>
           </div>
         </form>
