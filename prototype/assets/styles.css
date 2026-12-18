@@ -540,9 +540,6 @@
 .mdt-dps-header__inner > * {
   align-self: center;
 }
-.mdt-dps-header__inner > .mdt-dps-header__search {
-  align-self: stretch;
-}
 .mdt-dps-header__brand {
   display: flex;
   align-items: center;
@@ -587,14 +584,6 @@
 .mdt-dps-header__user {
   width: 32px;
   height: 32px;
-}
-.mdt-dps-header__search {
-  flex: 0 0 auto;
-  width: 60px;
-  background: #1d70b8;
-  border: 0;
-  color: #ffffff;
-  cursor: pointer;
 }
 
 /* ---- DPS homepage ------------------------------------------------------ */

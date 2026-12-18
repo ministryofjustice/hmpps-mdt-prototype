@@ -15,7 +15,16 @@
 
   const D = window.MDT_DOMAIN;
   const F = window.MDT_FIXTURES;
-  const STORAGE_KEY = 'mdt-prototype-state:v1';
+  // The experiment variant (/experiment or ?variant=experiment) shares the main
+  // service but adds the chain of custody journey, with its own saved state.
+  // The super user variant (/super-user or ?variant=super-user) is the experiment
+  // plus the ability to reset a testing list or a prisoner's sample result.
+  const IS_SUPER_USER = /(^|\/)super-user\/?$/.test(window.location.pathname) ||
+    new URLSearchParams(window.location.search).get('variant') === 'super-user';
+  const IS_EXPERIMENT = IS_SUPER_USER || /(^|\/)experiment\/?$/.test(window.location.pathname) ||
+    new URLSearchParams(window.location.search).get('variant') === 'experiment';
+  const STORAGE_KEY = IS_SUPER_USER ? 'mdt-prototype-state:v1:super-user'
+    : IS_EXPERIMENT ? 'mdt-prototype-state:v1:experiment' : 'mdt-prototype-state:v1';
 
   /* =====================================================================
    * State store
@@ -23,9 +32,6 @@
 
   let state = load();
   const listeners = [];
-
-  // Tracks if search error mode is active (prisoner profile history unavailable state)
-  let searchErrorMode = false;
 
   function load() {
     try {
@@ -151,27 +157,27 @@
   }
 
   /**
-   * Short "due to X" phrase for a "could not test" reason, for use in list
-   * Action column text (e.g. "Replaced by a reserve due to X").
+   * Reason label for a "could not test" reason, for use in list Action column
+   * text (e.g. "Replaced by a reserve: X").
    */
-  function reasonToActionPhrase(reason) {
+  function reasonToReserveLabel(reason) {
     const map = {
-      'Adjudication': 'an adjudication',
-      'Discharged': 'being discharged',
-      'Fatal flaw in chain of custody': 'a fatal flaw in the chain of custody',
-      'Internal medical appointment': 'an internal medical appointment',
-      'Medically unfit': 'being medically unfit',
-      'Offending behaviour program': 'attending an offending behaviour programme',
-      'Abandoned due to operational reasons': 'operational reasons',
-      'Out of establishment': 'being out of the establishment',
-      'Refused': 'refusing the test',
-      'Scheduled discharge': 'a scheduled discharge',
-      'Transferred': 'being transferred',
-      'Visit': 'being on a visit',
-      'Released': 'being released',
-      'At court': 'being at court'
+      'Adjudication': 'Adjudication',
+      'Discharged': 'Discharged',
+      'Fatal flaw in chain of custody': 'Fatal flaw in the chain of custody',
+      'Internal medical appointment': 'Internal medical appointment',
+      'Medically unfit': 'Medically unfit',
+      'Offending behaviour program': 'Offending behaviour programme',
+      'Abandoned due to operational reasons': 'Abandoned due to operational reasons',
+      'Out of establishment': 'Out of establishment',
+      'Refused': 'Refused',
+      'Scheduled discharge': 'Scheduled discharge',
+      'Transferred': 'Transferred',
+      'Visit': 'Visit',
+      'Released': 'Released',
+      'At court': 'At court'
     };
-    return map[reason] || 'the reason recorded';
+    return map[reason] || reason || 'Not specified';
   }
 
   /**
@@ -180,31 +186,44 @@
    * adjudication link only shows when the selection's own reporting month is
    * the current month.
    */
+  function isCurrentReportingMonth(state, month) {
+    const cm = D.currentMonth(state);
+    return !!(cm && month && cm.id === month.id);
+  }
+
+  // Super user variant: tested prisoners (sample taken or not taken) can have the result reset.
+  function canResetSampleStatus(sel, month) {
+    return IS_SUPER_USER && isCurrentReportingMonth(state, month) &&
+      (sel.status === 'completed' || sel.status === 'exception');
+  }
+
+  function resetStatusLink(sel, month) {
+    return canResetSampleStatus(sel, month)
+      ? `<div class="govuk-!-margin-top-2"><a class="govuk-link" href="#/mdt/${escape(month.id)}/selection/${escape(sel.id)}/reset-status">Reset sample status</a></div>`
+      : '';
+  }
+
   function actionForSelection(state, sel, month) {
+    const action = baseActionForSelection(state, sel, month);
+    if (action && canResetSampleStatus(sel, month)) action.reset = resetStatusLink(sel, month);
+    return action;
+  }
+
+  function baseActionForSelection(state, sel, month) {
     const isActivatedReserve = sel.listType === 'reserve' && !!sel.originalSelectionId;
     if (sel.listType === 'reserve' && !isActivatedReserve) return null;
-    const isCurrentMonth = !!(D.currentMonth(state) && month && D.currentMonth(state).id === month.id);
-    const reserveActionOutstanding = (s) => s && (s.status === 'not-started' || s.status === 'attempt-required' || s.status === 'priority');
-    const activatedReserves = month ? D.reserves(state, month.id).filter(r => r.originalSelectionId) : [];
-    const activatedReserveIndex = activatedReserves.findIndex(r => r.id === sel.id);
-    const firstOutstandingActivatedIndex = activatedReserves.findIndex(reserveActionOutstanding);
-    const blockedByEarlierActivatedReserve =
-      isActivatedReserve &&
-      activatedReserveIndex >= 0 &&
-      firstOutstandingActivatedIndex >= 0 &&
-      activatedReserveIndex > firstOutstandingActivatedIndex &&
-      reserveActionOutstanding(sel);
+    const isCurrentMonth = isCurrentReportingMonth(state, month);
     const canRecord = sel.status === 'not-started' || sel.status === 'attempt-required' || sel.status === 'sample-collected';
     const alreadyTested = sel.status === 'completed' || (sel.status === 'exception' && (sel.exceptionReason || '').toLowerCase() === 'refused');
 
     if (sel.replacementSelectionId) {
       const isRefusal = (sel.exceptionReason || '').toLowerCase() === 'refused';
       return { type: 'text', html: isRefusal
-        ? `Replaced by a reserve due to refusing the test.${isCurrentMonth ? ' <a class="govuk-link" href="#/adjudications" data-mdt-dummy="adjudication">Continue to adjudication service</a>' : ''}`
-        : `Replaced by a reserve due to ${escape(reasonToActionPhrase(sel.exceptionReason))}` };
+        ? `Replaced by a reserve: Refused.${isCurrentMonth ? ' <a class="govuk-link" href="#/adjudications" data-mdt-dummy="adjudication">Continue to adjudication service</a>' : ''}`
+        : `Replaced by a reserve: ${escape(reasonToReserveLabel(sel.exceptionReason))}` };
     }
-    if (blockedByEarlierActivatedReserve) return { type: 'text', html: 'Test previous reserve first' };
-    if (alreadyTested) return { type: 'text', html: 'No action needed' };
+    if (IS_EXPERIMENT && sel.status === 'completed' && isCurrentMonth) return { type: 'link', href: `#/mdt/${month.id}/selection/${sel.id}/chain-of-custody`, label: 'Record sample processing error' };
+    if (alreadyTested || sel.status === 'sample-issue') return { type: 'text', html: 'No action needed' };
     if (!month) return null;
     if (sel.status === 'exception') return { type: 'link', href: `#/mdt/${month.id}/selection/${sel.id}/use-reserve`, label: 'Use a reserve' };
     if (canRecord) return { type: 'link', href: `#/mdt/${month.id}/selection/${sel.id}/test`, label: 'Record test' };
@@ -213,9 +232,9 @@
 
   function renderActionCell(action) {
     if (!action) return '';
-    return action.type === 'link'
+    return (action.type === 'link'
       ? `<a class="govuk-link" href="${escape(action.href)}">${escape(action.label)}</a>`
-      : `<span class="govuk-body-m govuk-!-margin-0">${action.html}</span>`;
+      : `<span class="govuk-body-m govuk-!-margin-0">${action.html}</span>`) + (action.reset || '');
   }
 
   /**
@@ -458,6 +477,8 @@
       case 'generate-lists':      return actionGenerateLists(data, params);
       case 'reset-current-month': return actionResetCurrentMonth(data, params);
       case 'record-test':         return actionRecordTest(data, params);
+      case 'chain-of-custody':    return actionChainOfCustody(data, params);
+      case 'reset-sample-status': return actionResetSampleStatus(data, params);
       case 'record-attempt':      return actionRecordAttempt(data, params);
       case 'record-sample':       return actionRecordSample(data, params);
       case 'use-reserve':         return actionUseReserve(data, params);
@@ -584,7 +605,7 @@
         reason: 'Facilitator/officer restarted the month'
       };
     });
-    navigate(`/mdt/${monthId}`);
+    navigate(`/mdt/${monthId}/reset-list/confirmation`);
   }
 
   /**
@@ -673,6 +694,70 @@
       };
     });
     navigate(`/mdt/${params.monthId}/selection/${params.selectionId}/test/confirmation`);
+  }
+
+  function actionChainOfCustody(data, params) {
+    if (!isCurrentReportingMonth(state, D.monthFor(state, params.monthId))) return;
+    if (!data.confirm) {
+      window.__mdtLastErrors = { form: 'chain-of-custody', errors: [{ field: 'confirm', message: 'Confirm you want to record this error' }], values: data };
+      render();
+      return;
+    }
+    mutate((draft) => {
+      const s = draft.selections.find(x => x.id === params.selectionId);
+      if (!s || s.status !== 'completed') return null;
+      const prev = { status: s.status, testComment: s.testComment || null };
+      s.status = 'exception';
+      s.exceptionReason = 'Fatal flaw in chain of custody';
+      draft.samples.forEach(sm => { if (sm.selectionId === s.id) sm.status = 'processing-error'; });
+      const nextReserve = draft.selections
+        .filter(x => x.reportingMonthId === s.reportingMonthId && x.listType === 'reserve' && !x.originalSelectionId)
+        .sort((a, b) => a.listPosition - b.listPosition)[0];
+      let reserveInfo = null;
+      if (nextReserve) {
+        nextReserve.originalSelectionId = s.id;
+        nextReserve.status = 'not-started';
+        s.replacementSelectionId = nextReserve.id;
+        reserveInfo = { reserveId: nextReserve.id };
+      }
+      return {
+        entityType: 'selection', entityId: s.id,
+        action: `Test not completed — ${s.exceptionReason}${nextReserve ? '; reserve activated' : '; no reserve available'}`,
+        previousState: prev,
+        newState: { status: 'exception', exceptionReason: s.exceptionReason, ...(reserveInfo || {}) }
+      };
+    });
+    window.__mdtLastErrors = null;
+    navigate(`/mdt/${params.monthId}/selection/${params.selectionId}/chain-of-custody/confirmation`);
+  }
+
+  // A kept reserve stays on the main list, so the Completed target grows by one per kept reserve.
+  function actionResetSampleStatus(data, params) {
+    const month = D.monthFor(state, params.monthId);
+    if (!canResetSampleStatus(D.selectionFor(state, params.selectionId) || {}, month)) return;
+    mutate((draft) => {
+      const s = draft.selections.find(x => x.id === params.selectionId);
+      const prev = { status: s.status, exceptionReason: s.exceptionReason || null, replacementSelectionId: s.replacementSelectionId || null };
+      const sampleIds = new Set(draft.samples.filter(sm => sm.selectionId === s.id).map(sm => sm.id));
+      draft.samples = draft.samples.filter(sm => sm.selectionId !== s.id);
+      draft.testResults = draft.testResults.filter(r => !sampleIds.has(r.sampleId));
+      draft.testAttempts = draft.testAttempts.filter(a => a.selectionId !== s.id);
+      draft.followUpActions = draft.followUpActions.filter(f => f.selectionId !== s.id);
+      const reserve = s.replacementSelectionId ? draft.selections.find(x => x.id === s.replacementSelectionId) : null;
+      if (reserve) reserve.keptAfterReset = true;
+      s.status = 'not-started';
+      delete s.exceptionReason;
+      delete s.testComment;
+      delete s.attemptedAt;
+      delete s.replacementSelectionId;
+      return {
+        entityType: 'selection', entityId: s.id,
+        action: `Sample result reset${reserve ? '; reserve kept on main list' : ''}`,
+        previousState: prev,
+        newState: { status: 'not-started' }
+      };
+    });
+    navigate(`/mdt/${params.monthId}/selection/${params.selectionId}/reset-status/confirmation`);
   }
 
   function actionRecordAttempt(data, params) {
@@ -1337,6 +1422,7 @@
               View previous months
             </a>
             ${renderPrintLink(month.id, 'Print testing lists')}
+            ${IS_SUPER_USER && isCurrentReportingMonth(state, month) ? `<a class="govuk-button govuk-button--secondary govuk-!-margin-bottom-0 govuk-!-display-none-print" href="#/mdt/${escape(month.id)}/reset-list" role="button" draggable="false" data-module="govuk-button">Reset testing lists</a>` : ''}
           </div>
         </div>
 
@@ -1507,7 +1593,7 @@
     return `
       ${hideMetrics ? '' : `
       <ul class="mdt-today-card-strip" role="list">
-        ${todayCard('Completed', `${completed}`, `of ${month.allocatedTests}`)}
+        ${todayCard('Completed', `${completed}`, `of ${month.allocatedTests + activatedReserves.filter(r => r.keptAfterReset).length}`)}
         ${hideReleasingMetric ? '' : todayCard('Releasing this month', releasing)}
         ${todayCard('Tested on weekend', weekendValue, 'Target: 2', (weekend.total > 0 && weekend.percent > 14) ? 'warning' : null)}
       </ul>
@@ -1610,10 +1696,6 @@
     const hideNewColumns = simplified || hideExtras;
     const activatedReserves = (opts && opts.activatedReserves) || [];
 
-    const reserveActionOutstanding = (s) =>
-      s && (s.status === 'not-started' || s.status === 'attempt-required' || s.status === 'priority');
-    const firstOutstandingActivatedIndex = activatedReserves.findIndex(reserveActionOutstanding);
-    const activatedReserveIndexById = new Map(activatedReserves.map((s, i) => [s.id, i]));
 
     const renderRow = (sel, isActivatedReserve) => {
       const p = D.prisonerFor(state, sel.prisonerId);
@@ -1623,31 +1705,25 @@
       const canRecord = sel.status === 'not-started' || sel.status === 'attempt-required' || sel.status === 'sample-collected';
       const alreadyTested = sel.status === 'completed' || (sel.status === 'exception' && (sel.exceptionReason || '').toLowerCase() === 'refused');
       const toBeTested = sel.status === 'not-started' || sel.status === 'attempt-required';
-      const activatedReserveIndex = activatedReserveIndexById.get(sel.id);
-      const blockedByEarlierActivatedReserve =
-        listType === 'random' &&
-        isActivatedReserve &&
-        typeof activatedReserveIndex === 'number' &&
-        firstOutstandingActivatedIndex >= 0 &&
-        activatedReserveIndex > firstOutstandingActivatedIndex &&
-        reserveActionOutstanding(sel);
       let actionCell;
       if (listType === 'reserve') {
         actionCell = '';
       } else if (sel.replacementSelectionId) {
         // Exception with a reserve already covering it — nothing further to open.
         actionCell = ((sel.exceptionReason || '').toLowerCase() === 'refused')
-          ? `<span class="govuk-body-m govuk-!-margin-0">Replaced by a reserve due to refusing the test. <a class="govuk-link" href="#/adjudications" data-mdt-dummy="adjudication">Continue to adjudication service</a></span>`
-          : `<span class="govuk-body-m govuk-!-margin-0">Replaced by a reserve due to ${escape(reasonToActionPhrase(sel.exceptionReason))}</span>`;
-      } else if (blockedByEarlierActivatedReserve) {
-        actionCell = '<span class="govuk-body-m govuk-!-margin-0">Test previous reserve first</span>';
-      } else if (alreadyTested) {
+          ? `<span class="govuk-body-m govuk-!-margin-0">Replaced by a reserve: Refused. <a class="govuk-link" href="#/adjudications" data-mdt-dummy="adjudication">Continue to adjudication service</a></span>`
+          : `<span class="govuk-body-m govuk-!-margin-0">Replaced by a reserve: ${escape(reasonToReserveLabel(sel.exceptionReason))}</span>`;
+      } else if (IS_EXPERIMENT && sel.status === 'completed' && isCurrentReportingMonth(state, month)) {
+        actionCell = `<a class="govuk-link" href="#/mdt/${escape(month.id)}/selection/${escape(sel.id)}/chain-of-custody">Record sample processing error</a>`;
+      } else if (alreadyTested || sel.status === 'sample-issue') {
         actionCell = '<span class="govuk-body-m govuk-!-margin-0">No action needed</span>';
       } else if (canRecord) {
         actionCell = `<a class="govuk-link" href="#/mdt/${escape(month.id)}/selection/${escape(sel.id)}/test">Record test</a>`;
       } else {
         actionCell = `<a class="govuk-link" href="#/mdt/${escape(month.id)}/selection/${escape(sel.id)}">Open</a>`;
       }
+
+      if (listType === 'random') actionCell += resetStatusLink(sel, month);
 
       let statusForRow = (listType === 'reserve')
         ? (sel.originalSelectionId
@@ -1935,11 +2011,7 @@
 
         <h2 class="govuk-heading-l govuk-!-margin-top-6">Random mandatory drug testing history</h2>
         <p class="govuk-body">This history covers random mandatory drug testing activity only. It does not include the results of these tests and it does not include any other type of drug testing (such as suspicion based testing).</p>
-        ${searchErrorMode ? `
-          <div class="govuk-inset-text">
-            Historical prisoner history is not available in this service yet. To view earlier records, use NOMIS or your own existing records. Historical information will be available in a future version of this service.
-          </div>` :
-          history.length === 0 ? '<p class="govuk-body">No previous test history recorded.</p>' : `
+        ${history.length === 0 ? '<p class="govuk-body">No previous test history recorded.</p>' : `
           <table class="govuk-table">
             <caption class="govuk-visually-hidden">Drug test history for ${escape(p.displayName)}</caption>
             <thead class="govuk-table__head">
@@ -1982,7 +2054,7 @@
         // Fixture-seeded (pre-audit) selections have no audit trail, so fall back
         // to the month's list-generation date rather than showing "Not tested yet".
         const fallbackDate = month ? (month.randomListGeneratedAt || `${month.month}-15T09:00:00Z`) : null;
-        if (s.status === 'completed' || s.status === 'exception') {
+        if (s.status === 'completed' || s.status === 'exception' || s.status === 'sample-issue') {
           const label = D.statusLabel(s);
           return { date: lastTestedFor(s.id) || fallbackDate, label: label.text, modifier: label.modifier, monthLabel: month ? month.label : '', sortKey, comment: s.testComment || '', action: actionForSelection(state, s, month) };
         }
@@ -2001,12 +2073,16 @@
       <h2 class="govuk-heading-m govuk-!-margin-top-6">Samples</h2>
       <ul class="govuk-list">
         ${samples.map(sm => {
-          const result = state.testResults.find(r => r.sampleId === sm.id);
+          const isProcessingError = sm.status === 'processing-error';
+          const result = isProcessingError ? null : state.testResults.find(r => r.sampleId === sm.id);
+          const statusTag = isProcessingError
+            ? tag('Sample processing error', 'yellow')
+            : tag(sm.status.replace('-', ' '), sm.status === 'awaiting-result' ? 'yellow' : 'blue');
           return `
             <li>
               <strong>${escape(sm.reference)}</strong>, ${escape(sm.testType)}, collected ${formatDateTime(sm.collectedAt)}
               <br>
-              Status: ${tag(sm.status.replace('-', ' '), sm.status === 'awaiting-result' ? 'yellow' : 'blue')}
+              Status: ${statusTag}
               ${result ? `, Result: ${tag(result.outcome, result.outcome === 'positive' ? 'red' : (result.outcome === 'negative' ? 'green' : 'grey'))} (recorded ${formatDateTime(result.recordedAt)})` : ''}
             </li>`;
         }).join('')}
@@ -2184,6 +2260,198 @@
 
         ${feedback}
 
+        <div class="govuk-button-group govuk-!-margin-top-4">
+          <a class="govuk-button" data-module="govuk-button" href="#/mdt/${escape(month.id)}/random-list">Return to the main list</a>
+        </div>
+      `
+    };
+  });
+
+  // ---- Super user: reset a testing list or a sample status -----------------
+  // Cancel and Back return to wherever the user came from (see data-mdt-go-back).
+  function goBackLink(fallbackHref, text) {
+    return `<a class="govuk-link" href="${fallbackHref}" data-mdt-go-back>${text}</a>`;
+  }
+
+  function confirmationPanel(title, bodyHtml, ctaHref, ctaText) {
+    return `
+      <div class="govuk-grid-row">
+        <div class="govuk-grid-column-two-thirds">
+          <div class="govuk-panel govuk-panel--confirmation">
+            <h1 class="govuk-panel__title">${title}</h1>
+          </div>
+          ${bodyHtml}
+          <a class="govuk-button" data-module="govuk-button" href="${ctaHref}">${ctaText}</a>
+        </div>
+      </div>`;
+  }
+
+  route('/mdt/:monthId/reset-list', (params) => {
+    const month = D.monthFor(state, params.monthId);
+    if (!IS_SUPER_USER || !month || !isCurrentReportingMonth(state, month)) return notFound(params.monthId);
+    const listHref = `#/mdt/${escape(month.id)}/random-list`;
+    return {
+      title: 'Reset testing lists',
+      breadcrumbs: [{ href: '#/', text: 'Digital Prison Services' }, ...monthTrail(month), { text: 'Reset testing lists' }],
+      html: `
+        <div class="govuk-grid-row">
+          <div class="govuk-grid-column-two-thirds">
+            <h1 class="govuk-heading-xl">Reset the ${escape(month.label)} testing lists</h1>
+            <p class="govuk-body">Only reset the testing lists if genuine errors have been made in the generation of them.</p>
+            <p class="govuk-body">Resetting the lists will clear the main list, the reserve list and all test results recorded for ${escape(month.label)}. You will need to generate new lists.</p>
+            <p class="govuk-body">You need approval from the mandatory drugs testing policy team before you reset testing lists. By resetting the lists, you are confirming you have that approval.</p>
+            <form data-form-action="reset-current-month" novalidate>
+              <div class="govuk-button-group">
+                <button class="govuk-button" data-module="govuk-button">Reset testing lists</button>
+                ${goBackLink(listHref, 'Cancel')}
+              </div>
+            </form>
+          </div>
+        </div>
+      `
+    };
+  });
+
+  route('/mdt/:monthId/reset-list/confirmation', (params) => {
+    const month = D.monthFor(state, params.monthId);
+    if (!IS_SUPER_USER || !month || !isCurrentReportingMonth(state, month)) return notFound(params.monthId);
+    return {
+      title: 'Testing lists reset',
+      breadcrumbs: null,
+      html: confirmationPanel(
+        'Testing lists reset',
+        `<p class="govuk-body">You have reset the ${escape(month.label)} testing lists. The main list, reserve list and all test results for this month have been cleared.</p>
+         <p class="govuk-body">Generate new lists to start testing again.</p>`,
+        `#/mdt/${escape(month.id)}`,
+        'Generate new lists'
+      )
+    };
+  });
+
+  route('/mdt/:monthId/selection/:selectionId/reset-status', (params) => {
+    const month = D.monthFor(state, params.monthId);
+    const sel = D.selectionFor(state, params.selectionId);
+    if (!month || !sel || !canResetSampleStatus(sel, month)) return notFound(params.selectionId);
+    const p = D.prisonerFor(state, sel.prisonerId);
+    const listHref = `#/mdt/${escape(month.id)}/random-list`;
+    const hasReserve = !!sel.replacementSelectionId;
+    return {
+      title: `Reset sample status for ${p.displayName}`,
+      breadcrumbs: [{ href: '#/', text: 'Digital Prison Services' }, ...monthTrail(month), { text: 'Reset sample status' }],
+      html: `
+        ${miniProfileHeader(p)}
+        <a class="govuk-back-link" href="${listHref}" data-mdt-go-back>Back</a>
+        <div class="govuk-grid-row">
+          <div class="govuk-grid-column-two-thirds">
+            <h1 class="govuk-heading-xl">Reset ${escape(p.displayName)}’s sample status</h1>
+            <p class="govuk-body">Only reset a sample's status if a genuine error has been made when recording it.</p>
+            <p class="govuk-body">Resetting the sample status will show ${escape(p.displayName)} as ‘Not started’ on the ${escape(month.label)} main list and remove the sample information recorded for them.</p>
+            ${hasReserve ? `<p class="govuk-body">A reserve was moved onto the main list when this sample status was recorded. They will stay on the main list and will not go back to the reserve list.</p>` : ''}
+            <form data-form-action="reset-sample-status" novalidate>
+              <div class="govuk-button-group">
+                <button class="govuk-button" data-module="govuk-button">Reset sample status</button>
+                ${goBackLink(listHref, 'Cancel')}
+              </div>
+            </form>
+          </div>
+        </div>
+      `
+    };
+  });
+
+  route('/mdt/:monthId/selection/:selectionId/reset-status/confirmation', (params) => {
+    const month = D.monthFor(state, params.monthId);
+    const sel = D.selectionFor(state, params.selectionId);
+    if (!IS_SUPER_USER || !month || !sel) return notFound(params.selectionId);
+    const p = D.prisonerFor(state, sel.prisonerId);
+    const keptReserve = D.reserves(state, month.id).find(r => r.keptAfterReset && r.originalSelectionId === sel.id);
+    return {
+      title: `Sample status reset for ${p.displayName}`,
+      breadcrumbs: null,
+      html: confirmationPanel(
+        'Sample status reset',
+        `<p class="govuk-body">You have reset ${escape(p.displayName)}’s sample status. They are now shown as ‘Not started’ on the ${escape(month.label)} main list.</p>
+         ${keptReserve ? `<p class="govuk-body">The reserve who was moved onto the main list stays there.</p>` : ''}
+         <p class="govuk-body">You can now record ${escape(p.displayName)}’s test again.</p>`,
+        `#/mdt/${escape(month.id)}/random-list`,
+        'Return to main list'
+      )
+    };
+  });
+
+  // ---- Record a chain of custody issue (experiment only) -------------------
+  route('/mdt/:monthId/selection/:selectionId/chain-of-custody', (params) => {
+    const month = D.monthFor(state, params.monthId);
+    const sel = D.selectionFor(state, params.selectionId);
+    if (!IS_EXPERIMENT || !month || !sel || !isCurrentReportingMonth(state, month)) return notFound(params.selectionId);
+    const p = D.prisonerFor(state, sel.prisonerId);
+    const listHref = `#/mdt/${escape(month.id)}/random-list`;
+    const lastErrors = (window.__mdtLastErrors && window.__mdtLastErrors.form === 'chain-of-custody') ? window.__mdtLastErrors : { errors: [], values: {} };
+    const errors = lastErrors.errors || [];
+    const values = lastErrors.values || {};
+    return {
+      title: `Record sample processing error for ${p.displayName}`,
+      breadcrumbs: [{ href: '#/', text: 'Digital Prison Services' }, ...monthTrail(month), { text: 'Record sample processing error' }],
+      html: `
+        ${miniProfileHeader(p)}
+        <div class="govuk-grid-row">
+          <div class="govuk-grid-column-two-thirds">
+            ${errorSummary(errors)}
+            <h1 class="govuk-heading-xl">Record a processing error with ${escape(p.displayName)}’s sample</h1>
+            <p class="govuk-body">Record a processing error (also known as a <strong>fatal flaw in the chain of custody</strong>) if the sample has been:</p>
+            <ul class="govuk-list govuk-list--bullet">
+              <li>damaged</li>
+              <li>lost</li>
+              <li>tampered with</li>
+            </ul>
+            <p class="govuk-body">This action cannot be undone and you cannot collect another sample from this prisoner in ${escape(month.label)}.</p>
+            <p class="govuk-body">This will move another prisoner from the reserve list onto the ${escape(month.label)} main list for drug testing.</p>
+
+            <form data-form-action="chain-of-custody" novalidate>
+              <div class="govuk-form-group ${fieldErrorText(errors, 'confirm') ? 'govuk-form-group--error' : ''}">
+                <fieldset class="govuk-fieldset">
+                  <legend class="govuk-fieldset__legend govuk-fieldset__legend--m">Confirm you want to record this error</legend>
+                  ${fieldErrorMsg(errors, 'confirm')}
+                  <div class="govuk-checkboxes govuk-checkboxes--small">
+                    <div class="govuk-checkboxes__item">
+                      <input class="govuk-checkboxes__input" id="field-confirm" name="confirm" type="checkbox" value="yes" ${values.confirm ? 'checked' : ''}>
+                      <label class="govuk-label govuk-checkboxes__label" for="field-confirm">
+                        I want to record a processing error with this prisoner’s drug test sample
+                      </label>
+                    </div>
+                  </div>
+                </fieldset>
+              </div>
+              <div class="govuk-button-group">
+                <button class="govuk-button" data-module="govuk-button">Record error with sample</button>
+                <a class="govuk-link" href="${listHref}">Cancel</a>
+              </div>
+            </form>
+          </div>
+        </div>
+      `
+    };
+  });
+
+  route('/mdt/:monthId/selection/:selectionId/chain-of-custody/confirmation', (params) => {
+    const month = D.monthFor(state, params.monthId);
+    const sel = D.selectionFor(state, params.selectionId);
+    if (!IS_EXPERIMENT || !month || !sel) return notFound(params.selectionId);
+    const p = D.prisonerFor(state, sel.prisonerId);
+    const reserveSel = sel.replacementSelectionId ? D.selectionFor(state, sel.replacementSelectionId) : null;
+    const reserveP = reserveSel ? D.prisonerFor(state, reserveSel.prisonerId) : null;
+    return {
+      title: 'Processing error recorded',
+      breadcrumbs: null,
+      html: `
+        <div class="govuk-panel govuk-panel--confirmation">
+          <h1 class="govuk-panel__title">Processing error recorded</h1>
+          <div class="govuk-panel__body">${escape(p.displayName)}</div>
+        </div>
+        <p class="govuk-body">You have recorded a processing error with ${escape(p.displayName)}’s sample.</p>
+        <h2 class="govuk-heading-m">What happens next?</h2>
+        ${reserveP ? `<p class="govuk-body">We have added <strong>${escape(reserveP.displayName)}</strong> (${escape(reserveP.prisonNumber)}, ${escape(reserveP.location)}) to the ${escape(month.label)} main list.</p>` : `<p class="govuk-body">No reserves are available to add to the ${escape(month.label)} main list.</p>`}
+        <p class="govuk-body">You should not test ${escape(p.displayName)} again in ${escape(month.label)}.</p>
         <div class="govuk-button-group govuk-!-margin-top-4">
           <a class="govuk-button" data-module="govuk-button" href="#/mdt/${escape(month.id)}/random-list">Return to the main list</a>
         </div>
@@ -2590,6 +2858,10 @@
 
   function wireListInteractions(root) {
     // Print testing list — shows the hidden .mdt-print-only lists via @media print.
+    // Back and Cancel return to the previous page; fall back to the link's href if there is no history.
+    root.querySelectorAll('[data-mdt-go-back]').forEach(a => a.addEventListener('click', (e) => {
+      if (window.history.length > 1) { e.preventDefault(); window.history.back(); }
+    }));
     root.querySelectorAll('[data-mdt-print]').forEach(btn => {
       btn.addEventListener('click', () => window.print());
     });
@@ -2700,20 +2972,15 @@
   window.addEventListener('hashchange', renderResearchControls);
   wireResearchToggle();
   
-  // Hidden facilitator shortcut: the header search button starts the current month over.
-  // On a prisoner profile it instead toggles the "history unavailable" state.
-  const searchButton = $('.mdt-dps-header__search');
-  if (searchButton) {
-    searchButton.addEventListener('click', () => {
-      if (/^\/mdt\/[^/]+\/selection\/[^/]+$/.test(currentPath())) {
-        searchErrorMode = !searchErrorMode;
-        render();
-        return;
-      }
+  // Footer "Clear data" link: starts the current month over, then opens the directory.
+  const clearDataLink = $('#clear-data');
+  if (clearDataLink) {
+    clearDataLink.addEventListener('click', (event) => {
+      event.preventDefault();
       const month = D.currentMonth(state);
-      if (month && window.confirm(`Start this month over? This clears all lists and any recorded activity for ${month.label}. Fictional data only.`)) {
-        actionResetCurrentMonth({ monthId: month.id }, {});
-      }
+      if (!month || !window.confirm(`Start this month over? This clears all lists and any recorded activity for ${month.label}. Fictional data only.`)) return;
+      actionResetCurrentMonth({ monthId: month.id }, {});
+      window.location.href = 'directory.html';
     });
   }
   

@@ -6,9 +6,15 @@ const app = express();
 const port = process.env.PORT || 3000;
 const prototypeDir = path.join(__dirname, 'prototype');
 
-app.use(express.static(prototypeDir));
+// The directory page is the landing page; the prototypes are the same
+// single-page app, with the variant chosen by URL (see IS_EXPERIMENT in app.js).
+app.get('/', (req, res) => {
+  res.sendFile(path.join(prototypeDir, 'directory.html'));
+});
 
-// Hash-router SPA: any unmatched path should still load index.html.
+app.use(express.static(prototypeDir, { index: false }));
+
+// Hash-router SPA: any unmatched path (e.g. /main, /experiment) loads index.html.
 app.get('*', (req, res) => {
   res.sendFile(path.join(prototypeDir, 'index.html'));
 });
