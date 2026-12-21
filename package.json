@@ -14,7 +14,7 @@
     "@govuk-prototype-kit/common-templates": "3.0.1",
     "express": "^4.19.2",
     "govuk-frontend": "6.6.0",
-    "govuk-prototype-kit": "14.0.4"
+    "govuk-prototype-kit": "14.0.5"
   },
   "engines": {
     "node": "24.x"

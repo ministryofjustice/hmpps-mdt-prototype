@@ -95,6 +95,7 @@
       case 'awaiting-result':   return { text: 'Awaiting result',   modifier: 'yellow' };
       case 'completed':         return { text: 'Sample collected',  modifier: 'green' };
       case 'exception':         return { text: 'Unable to test',      modifier: 'red' };
+      case 'sample-issue':      return { text: 'Sample processing error', modifier: 'yellow' };
       case 'priority':          return { text: 'Priority',          modifier: 'orange' };
       default:                  return { text: selection.status || 'Unknown', modifier: 'grey' };
     }

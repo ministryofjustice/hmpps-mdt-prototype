@@ -13,6 +13,6 @@ const router = govukPrototypeKit.requests.setupRouter()
 // TODO (phase 2): replace this passthrough with real kit routes/Nunjucks views, page by page.
 const prototypeDir = path.join(__dirname, '..', 'prototype')
 router.use(express.static(prototypeDir))
-router.get('*', (req, res) => {
+router.get('/{*splat}', (req, res) => {
   res.sendFile(path.join(prototypeDir, 'index.html'))
 })
